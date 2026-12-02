@@ -1,5 +1,5 @@
 > Evaluación histórica inicial. Para el estado de la versión 0.17.0 consulte
-> README.md y [mejoras 16–17](MEJORAS-16-17.md); las limitaciones históricas
+> [README.md: mejoras 16–17](../README.md#mejoras-16-y-17); las limitaciones históricas
 > de este documento pueden haber sido resueltas en las entregas posteriores.
 
 # Evaluación para publicación

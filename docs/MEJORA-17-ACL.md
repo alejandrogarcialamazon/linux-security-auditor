@@ -5,4 +5,4 @@ y sudoers con --extended. Consulta getfacl o xattr Linux sin modificar ACL;
 evalúa máscara, propietario y grupos por identidad numérica.
 
 Criterios exactos, ejemplos, límites, pruebas y operación en la
-[documentación consolidada de las mejoras 16–17](MEJORAS-16-17.md).
+[documentación consolidada de las mejoras 16–17](../README.md#mejoras-16-y-17).
