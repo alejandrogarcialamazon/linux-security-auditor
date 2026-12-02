@@ -160,7 +160,7 @@ class FirewallClassificationTests(unittest.TestCase):
 
 class InconclusiveReportTests(unittest.TestCase):
     def test_valid_lab_report_keeps_original_findings(self):
-        info = SimpleNamespace(st_mode=0o100640, st_uid=0, st_gid=0)
+        info = SimpleNamespace(st_mode=0o100640, st_uid=0, st_gid=0, st_dev=1, st_ino=1, st_ctime_ns=1, st_mtime_ns=1)
         with patch.object(auditor.Path, 'lstat', return_value=info), patch.object(
             auditor, 'ssh_effective_settings', return_value=({'permitrootlogin': 'without-password', 'passwordauthentication': 'yes'}, '')
         ), patch.object(auditor, 'service_is_active', return_value=(False, 'inactive')), patch.object(

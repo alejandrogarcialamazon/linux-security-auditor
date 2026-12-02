@@ -25,7 +25,7 @@ class DistributionTests(unittest.TestCase):
             artifact = build(ROOT, directory)
             result = subprocess.run([sys.executable, str(artifact), '--version'], cwd=directory, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('0.15.0', result.stdout)
+            self.assertIn('0.17.0', result.stdout)
             result = subprocess.run([sys.executable, str(artifact), '--help'], cwd=directory, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('--extended', result.stdout)

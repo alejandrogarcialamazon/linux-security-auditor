@@ -23,8 +23,17 @@ def pdf_string(value: str) -> bytes:
 
 def markdown_lines(markdown: str) -> list[str]:
     lines: list[str] = []
+    in_code = False
     for raw in markdown.splitlines():
         line = raw.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            lines.extend(textwrap.wrap(raw.rstrip(), width=92, subsequent_indent="  ") or [""])
+            continue
+        if line.startswith("|") and re.fullmatch(r"[| :\-]+", line):
+            continue
         if not line:
             lines.append("")
             continue
@@ -34,7 +43,7 @@ def markdown_lines(markdown: str) -> list[str]:
         line = re.sub(r"^[-*]\s+", "• ", line)
         line = re.sub(r"`([^`]*)`", r"\1", line)
         line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
-        line = line.replace("**", "").replace("_", "")
+        line = line.replace("**", "").replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-")
         lines.extend(textwrap.wrap(line, width=92, subsequent_indent="  ") or [""])
     return lines
 

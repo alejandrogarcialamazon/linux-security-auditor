@@ -4,7 +4,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R] /Count 6 >>
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R] /Count 10 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
@@ -13,13 +13,17 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<< /Length 2623 >>
+<< /Length 2713 >>
 stream
 BT
 /F1 10 Tf
 48 794 Td
 14 TL
 (Manual técnico: Auditor y Auto-Remediador de Seguridad Linux) Tj
+T*
+() Tj
+T*
+(Versión actual: 0.17.0 \(2026-12-01\). Diagnósticos y ACL: sección final consolidada.) Tj
 T*
 () Tj
 T*
@@ -35,13 +39,13 @@ T*
 T*
 () Tj
 T*
-(El alcance es deliberadamente reducido: permisos de archivos de cuentas, configuración) Tj
+(El alcance es deliberadamente reducido: permisos tradicionales y ACL de archivos de cuentas,) Tj
 T*
-(  efectiva de SSH, servicios heredados y firewall. No afirma conformidad con CIS Benchmark) Tj
+(  configuración efectiva de SSH, servicios heredados y firewall; cuentas/sudoers/reloj con) Tj
 T*
-(  ni reemplaza un análisis de vulnerabilidades, una gestión de parches o una política de) Tj
+(  --extended. No afirma conformidad con CIS Benchmark ni reemplaza un análisis de) Tj
 T*
-(  seguridad.) Tj
+(  vulnerabilidades, una gestión de parches o una política de seguridad.) Tj
 T*
 () Tj
 T*
@@ -49,7 +53,7 @@ T*
 T*
 () Tj
 T*
-(El ejecutable securityauditor.py tiene cuatro etapas:) Tj
+(El ejecutable security_auditor.py tiene cuatro etapas:) Tj
 T*
 () Tj
 T*
@@ -63,9 +67,13 @@ T*
 T*
 () Tj
 T*
-(No transmite datos ni instala software. El modo de auditoría no requiere privilegios de) Tj
+(La auditoría local no transmite datos ni instala software. El ejecutor SSH transmite) Tj
 T*
-(  root, aunque puede tener menor visibilidad sobre algunos recursos.) Tj
+(  únicamente los módulos de la aplicación al host expresamente indicado. El modo de) Tj
+T*
+(  auditoría no requiere privilegios de root, aunque puede tener menor visibilidad sobre) Tj
+T*
+(  algunos recursos.) Tj
 T*
 () Tj
 T*
@@ -78,8 +86,6 @@ T*
 () Tj
 T*
 (ID  Revisión  Criterio de aprobación  Riesgo mitigado) Tj
-T*
-(|---|---|---|---|) Tj
 T*
 (CIS-LITE-001  /etc/passwd  Archivo regular, UID 0 y permisos como máximo 0644  Alteración de) Tj
 T*
@@ -109,12 +115,6 @@ T*
 T*
 (ID  Parámetro efectivo  Aprobación  Tratamiento) Tj
 T*
-(|---|---|---|---|) Tj
-T*
-(CIS-LITE-003  PermitRootLogin  no  Puede remediarse de forma controlada) Tj
-T*
-(CIS-LITE-004  PasswordAuthentication  no  Solo recomendación manual) Tj
-T*
 ET
 endstream
 endobj
@@ -122,19 +122,23 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 2813 >>
+<< /Length 2932 >>
 stream
 BT
 /F1 10 Tf
 48 794 Td
 14 TL
+(CIS-LITE-003  PermitRootLogin  no  Puede remediarse de forma controlada) Tj
+T*
+(CIS-LITE-004  PasswordAuthentication  no  Solo recomendación manual) Tj
+T*
 (CIS-LITE-007  Interacción y AuthenticationMethods  Interpretación consultiva  No acredita) Tj
 T*
 (  MFA real) Tj
 T*
 () Tj
 T*
-(La consulta se realiza con sshd -T -f /etc/ssh/sshdconfig, sobre la configuración en disco.) Tj
+(La consulta se realiza con sshd -T -f /etc/ssh/sshd_config, sobre la configuración en disco.) Tj
 T*
 (  No garantiza coincidencia con opciones de arranque personalizadas ni con el estado cargado) Tj
 T*
@@ -148,17 +152,17 @@ T*
 T*
 () Tj
 T*
-(Se detecta el estado activo de telnet.socket, rsh.socket, rexec.socket, tftp.socket y) Tj
+(Se consultan variantes socket/service de los servicios heredados, procesos y puertos) Tj
 T*
-(  xinetd.service mediante systemd. La combinación de código 0 con salida active produce) Tj
+(  convencionales. Una unidad o proceso reconocido activo produce FAIL. Habilitación al) Tj
 T*
-(  FAIL; código 3 con inactive o failed produce PASS respecto del criterio de actividad.) Tj
+(  arranque o escucha convencional requieren revisión; consultas incompletas, unidades) Tj
 T*
-(  Estados desconocidos, transitorios, unidades no identificadas, ausencia de systemctl o) Tj
+(  fallidas y errores producen WARN. PASS exige consultas completas sin evidencia de) Tj
 T*
-(  errores de consulta producen WARN. Esto no demuestra que el software esté desinstalado ni) Tj
+(  exposición según ese criterio; no demuestra desinstalación del software. Consulte) Tj
 T*
-(  que no haya procesos fuera de estas unidades.) Tj
+(  MEJORA-06 y los diagnósticos de la mejora 16.) Tj
 T*
 () Tj
 T*
@@ -202,13 +206,9 @@ T*
 T*
 () Tj
 T*
-(`bash) Tj
+(python3 security_auditor.py --format json --output reports/host.json) Tj
 T*
-(python3 securityauditor.py --format json --output reports/host.json) Tj
-T*
-(python3 securityauditor.py --format markdown --output reports/host.md) Tj
-T*
-(`) Tj
+(python3 security_auditor.py --format markdown --output reports/host.md) Tj
 T*
 () Tj
 T*
@@ -216,7 +216,7 @@ T*
 T*
 () Tj
 T*
-(• generatedat, host, platform: contexto de la ejecución.) Tj
+(• generated_at, host, platform: contexto de la ejecución.) Tj
 T*
 (• summary: número de resultados por estado.) Tj
 T*
@@ -231,7 +231,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
 endobj
 9 0 obj
-<< /Length 3054 >>
+<< /Length 3396 >>
 stream
 BT
 /F1 10 Tf
@@ -265,8 +265,6 @@ T*
 T*
 (Estado  Significado  Acción esperada) Tj
 T*
-(|---|---|---|) Tj
-T*
 (PASS  El criterio revisado se cumple  Conservar como evidencia) Tj
 T*
 (FAIL  Se detectó una configuración insegura  Revisar, aprobar y corregir) Tj
@@ -279,17 +277,19 @@ T*
 T*
 () Tj
 T*
-(El programa usa 0 si no detecta fallos, 1 si hay al menos un FAIL y 2 si falla una) Tj
+(El programa usa 0 sin FAIL, 1 con FAIL \(también con excepciones si se indica --fail-on-) Tj
 T*
-(  remediación. 0 no garantiza que todos los controles hayan podido evaluarse. Los errores de) Tj
+(  exceptions\) y 2 ante errores operativos. --fail-on-inconclusive da prioridad a 2 cuando) Tj
 T*
-(  ejecución, herramientas ausentes y datos incompletos producen WARN, no INFO ni un PASS por) Tj
+(  falta evidencia, incluso exceptuada; las advertencias puramente consultivas no lo activan.) Tj
 T*
-(  defecto.) Tj
+(  0 no garantiza que todos los controles hayan podido evaluarse. Los errores de ejecución,) Tj
+T*
+(  herramientas ausentes y datos incompletos producen WARN, no INFO ni un PASS por defecto.) Tj
 T*
 () Tj
 T*
-(Los comandos se ejecutan con LCALL=C, LANG=C y LANGUAGE=C en su entorno hijo, manteniendo) Tj
+(Los comandos se ejecutan con LC_ALL=C, LANG=C y LANGUAGE=C en su entorno hijo, manteniendo) Tj
 T*
 (  sin cambios el entorno del proceso padre. El tiempo máximo de consulta es 12 segundos; un) Tj
 T*
@@ -309,13 +309,9 @@ T*
 T*
 () Tj
 T*
-(`bash) Tj
+(sudo python3 security_auditor.py --remediate permissions --yes) Tj
 T*
-(sudo python3 securityauditor.py --remediate permissions --yes) Tj
-T*
-(sudo python3 securityauditor.py --remediate ssh-root-login --yes) Tj
-T*
-(`) Tj
+(sudo python3 security_auditor.py --remediate ssh-root-login --yes) Tj
 T*
 () Tj
 T*
@@ -333,6 +329,10 @@ T*
 T*
 (  Include para exigir revisión manual de las excepciones. En configuraciones simples crea) Tj
 T*
+(  una copia privada con modo 0600 y marca temporal con microsegundos, aplica PermitRootLogin) Tj
+T*
+(  no al principio y ejecuta sshd -t y sshd -T. Si falla la validación o el valor efectivo no) Tj
+T*
 ET
 endstream
 endobj
@@ -340,16 +340,12 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
 endobj
 11 0 obj
-<< /Length 3389 >>
+<< /Length 3475 >>
 stream
 BT
 /F1 10 Tf
 48 794 Td
 14 TL
-(  una copia privada con modo 0600 y marca temporal con microsegundos, aplica PermitRootLogin) Tj
-T*
-(  no al principio y ejecuta sshd -t y sshd -T. Si falla la validación o el valor efectivo no) Tj
-T*
 (  es no, restaura el contenido original. No recarga el servicio: el operador debe recargarlo) Tj
 T*
 (  y probar una nueva conexión antes de cerrar su sesión existente.) Tj
@@ -426,21 +422,25 @@ T*
 T*
 () Tj
 T*
-(Ejemplo de provisión que solo genera evidencia:) Tj
+(Ejemplo de uso desde una copia del repositorio compartida como /vagrant:) Tj
 T*
 () Tj
 T*
-(`bash) Tj
+(python3 /vagrant/tools/build_distribution.py --output /vagrant/reports/distribution) Tj
 T*
-(sudo install -m 0755 /vagrant/securityauditor.py /usr/local/sbin/securityauditor.py) Tj
+(python3 /vagrant/tools/build_distribution.py --verify /vagrant/reports/distribution) Tj
 T*
-(sudo install -m 0644 /vagrant/hostchecks.py /vagrant/remediationplan.py) Tj
+(python3 /vagrant/reports/distribution/linux-security-auditor.pyz \\) Tj
 T*
-(  /vagrant/remediationtransaction.py /usr/local/sbin/) Tj
+(  --extended --fail-on-inconclusive --output /vagrant/reports/initial.json) Tj
 T*
-(sudo mkdir -p /var/log/security-auditor) Tj
+() Tj
 T*
-(sudo python3 /usr/local/sbin/securityauditor.py \\) Tj
+(No requiere instalar módulos globalmente. Examine el código de salida: 1 indica) Tj
+T*
+(hallazgos y 2 puede indicar auditoría incompleta bajo el modo estricto; no oculte) Tj
+T*
+(indiscriminadamente errores de construcción o verificación. Los reportes quedan) Tj
 T*
 ET
 endstream
@@ -449,25 +449,13 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
 endobj
 13 0 obj
-<< /Length 2598 >>
+<< /Length 2751 >>
 stream
 BT
 /F1 10 Tf
 48 794 Td
 14 TL
-(--format json --output /var/log/security-auditor/initial.json || true) Tj
-T*
-(`) Tj
-T*
-() Tj
-T*
-(El || true evita que un hallazgo de endurecimiento corte el provisionamiento; el reporte) Tj
-T*
-(  sigue disponible para revisión. Para producción, conecte el JSON a su sistema de) Tj
-T*
-(  inventario, SIEM o pipeline, y establezca una política explícita para tratar resultados) Tj
-T*
-(  FAIL.) Tj
+(en la carpeta privada de trabajo. La ejecución sin sudo tiene visibilidad limitada.) Tj
 T*
 () Tj
 T*
@@ -497,11 +485,7 @@ T*
 T*
 () Tj
 T*
-(`bash) Tj
-T*
-(python3 tools/buildpdf.py docs/MANUAL.md docs/MANUAL.pdf) Tj
-T*
-(`) Tj
+(python3 tools/build_pdf.py docs/MANUAL.md docs/MANUAL.pdf) Tj
 T*
 () Tj
 T*
@@ -541,7 +525,7 @@ T*
 T*
 () Tj
 T*
-(Los estados planned/nochanges devuelven 0 y blocked devuelve 2. Es un esquema de) Tj
+(Los estados planned/no_changes devuelven 0 y blocked devuelve 2. Es un esquema de) Tj
 T*
 (plan diferente del reporte de auditoría: no tiene summary/findings. La sintaxis) Tj
 T*
@@ -551,19 +535,6 @@ T*
 T*
 (Las correcciones reales exigen root y --yes y vuelven a inspeccionar el host.) Tj
 T*
-ET
-endstream
-endobj
-14 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 15 0 R >>
-endobj
-15 0 obj
-<< /Length 2086 >>
-stream
-BT
-/F1 10 Tf
-48 794 Td
-14 TL
 (Match/Include, enlaces o configuración inaccesible bloquean la corrección SSH;) Tj
 T*
 (los hallazgos ya no la anuncian como remediable en esos casos.) Tj
@@ -580,13 +551,26 @@ T*
 T*
 (atómicamente el archivo. No se recargan servicios. La recuperación es de mejor) Tj
 T*
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 2625 >>
+stream
+BT
+/F1 10 Tf
+48 794 Td
+14 TL
 (esfuerzo y no debe sobrescribir ediciones concurrentes. Registros nuevos 0600 y) Tj
 T*
 (journals ajenos no se sobrescriben. Mantener evidencia y snapshot para producción.) Tj
 T*
 () Tj
 T*
-(integration/vmchecks.py --fixtures-only ejercita el recorrido sobre archivos) Tj
+(integration/vm_checks.py --fixtures-only ejercita el recorrido sobre archivos) Tj
 T*
 (sintéticos y UID aislado. No remedia /etc. Ver MEJORA-09-INTEGRACION-VM.md para) Tj
 T*
@@ -596,7 +580,7 @@ T*
 T*
 () Tj
 T*
-(Mejoras 10–14) Tj
+(Mejoras 10-14) Tj
 T*
 () Tj
 T*
@@ -618,9 +602,9 @@ T*
 T*
 () Tj
 T*
-(Ejecute python3 tools/builddistribution.py y verifique con python3) Tj
+(Ejecute python3 tools/build_distribution.py y verifique con python3) Tj
 T*
-(  tools/builddistribution.py --verify reports/distribution. El archivo) Tj
+(  tools/build_distribution.py --verify reports/distribution. El archivo) Tj
 T*
 (  reports/distribution/linux-security-auditor.pyz funciona con Python 3.10+ sin pip.) Tj
 T*
@@ -632,29 +616,475 @@ T*
 T*
 (  confirmaciones de remediación.) Tj
 T*
+() Tj
+T*
+() Tj
+T*
+(Versión 0.17.0 - Diagnósticos y ACL \(mejoras 16-17\)) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Fecha: 2026-12-01. Versión: 0.17.0. Documento consolidado de diseño,) Tj
+T*
+(operación, compatibilidad, validación y límites de ambas mejoras.) Tj
+T*
+() Tj
+T*
+(Problema y comportamiento resultante) Tj
+T*
+() Tj
+T*
+(Un WARN podía representar tanto una recomendación consultiva como la imposibilidad) Tj
+T*
+(de evaluar un control. Además, comprobar solamente modo y propietario no identifica) Tj
+T*
+(los destinatarios adicionales de una ACL extendida. Ahora cada hallazgo expresa) Tj
+T*
+(su evaluación y causa; los archivos sensibles reciben controles ACL independientes.) Tj
+T*
+(La auditoría sigue siendo de solo lectura. No se instalan paquetes, modifican ACL,) Tj
+T*
+(recargan servicios ni conceden privilegios automáticamente.) Tj
+T*
+() Tj
+T*
+(Mejora 16: causas estructuradas y modo estricto) Tj
+T*
+() Tj
+T*
+(Cada hallazgo JSON añade campos compatibles con schema_version=1:) Tj
+T*
+() Tj
+T*
+(Campo  Significado) Tj
+T*
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 3018 >>
+stream
+BT
+/F1 10 Tf
+48 794 Td
+14 TL
+(assessment  conclusive: criterio determinado; advisory: revisión de política; inconclusive:) Tj
+T*
+(  falta evidencia) Tj
+T*
+(reason  Código estable de la causa o del criterio) Tj
+T*
+(diagnostics  Lista de sondas parciales que no pudieron completarse, con probe y reason) Tj
+T*
+() Tj
+T*
+(PASS y FAIL conservan su significado. Un WARN con PasswordAuthentication=yes) Tj
+T*
+(conocido es consultivo en el perfil servidor; un valor desconocido es inconcluso.) Tj
+T*
+(UFW inactivo es una advertencia sobre ese gestor, sin demostrar ausencia global) Tj
+T*
+(de filtrado. Una unidad habilitada e inactiva con consultas completas es consultiva;) Tj
+T*
+(una consulta fallida de systemd es inconclusa. Si una concesión ACL o un proceso conocido) Tj
+T*
+(  demuestra) Tj
+T*
+(un FAIL aunque otra sonda falle, se conserva FAIL y el diagnóstico parcial.) Tj
+T*
+() Tj
+T*
+(Causas de falta de evidencia:) Tj
+T*
+() Tj
+T*
+(reason  Situación) Tj
+T*
+(permission_denied  Acceso denegado por syscall o diagnóstico reconocido de una herramienta) Tj
+T*
+(tool_missing  Ejecutable no encontrado) Tj
+T*
+(timeout  Tiempo máximo de consulta agotado) Tj
+T*
+(unsupported_platform  API no implementada o diagnóstico reconocido de plataforma) Tj
+T*
+(  incompatible) Tj
+T*
+(unsupported_filesystem  Operación ACL no soportada por el filesystem) Tj
+T*
+(file_missing  Archivo requerido ausente) Tj
+T*
+(io_error  Otro fallo de entrada/salida) Tj
+T*
+(command_failed  Comando fallido cuya causa precisa no se pudo identificar) Tj
+T*
+(unexpected_output  Salida ausente, inválida, desconocida o inconsistente) Tj
+T*
+(lookup_failed  Fallo operativo de resolución de grupos) Tj
+T*
+(unsafe_file_type  Enlace o archivo no regular, que no se evalúa como archivo sensible) Tj
+T*
+(  ordinario) Tj
+T*
+(changed_during_check  Identidad o metadatos cambiaron durante la observación) Tj
+T*
+(visibility_incomplete  Evidencia incompleta sin diagnóstico más específico) Tj
+T*
+() Tj
+T*
+(Los criterios conocidos usan criterion_met, criterion_failed, policy_review,) Tj
+T*
+(backend_inactive o acl_masked_grants. No se infiere una causa precisa de mensajes) Tj
+T*
+(arbitrarios: los errores del proceso conservan códigos/errno; para herramientas) Tj
+T*
+(se reconocen algunos mensajes conocidos en locale C y el resto usa command_failed.) Tj
+T*
+(Estos códigos describen la observación; no certifican por sí solos su causa raíz.) Tj
+T*
+() Tj
+T*
+(El bloque diagnostics del reporte contiene inconclusive_checks, advisory_checks,) Tj
+T*
+(by_reason y counts_include_excepted. Cada causa se cuenta una vez por control,) Tj
+T*
+(aunque falle en varias sondas del mismo control. Un FAIL puede contar también como) Tj
+T*
+(comprobación con evidencia parcial. Por ello esos totales no son una partición de) Tj
+T*
+(PASS/FAIL/WARN/INFO/EXCEPTED. Markdown incluye evaluación, causa y diagnósticos.) Tj
+T*
+() Tj
+T*
+(Uso y códigos de salida) Tj
+T*
+() Tj
+T*
+(python3 security_auditor.py --extended --fail-on-inconclusive --output) Tj
+T*
+(  reports/auditoria.json) Tj
+T*
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 19 0 R >>
+endobj
+19 0 obj
+<< /Length 3218 >>
+stream
+BT
+/F1 10 Tf
+48 794 Td
+14 TL
+(python3 security_auditor.py --extended --fail-on-inconclusive --format markdown) Tj
+T*
+(python3 tools/audit_remote.py HOST_AUTORIZADO --user USUARIO --extended --fail-on-) Tj
+T*
+(  inconclusive) Tj
+T*
+() Tj
+T*
+(Sin la nueva opción se mantiene la compatibilidad: 0 sin FAIL, 1 con FAIL;) Tj
+T*
+(--fail-on-exceptions sigue devolviendo 1 por excepciones aplicadas. Los errores) Tj
+T*
+(operativos de CLI/política/comparación/remediación devuelven 2.) Tj
+T*
+() Tj
+T*
+(Con --fail-on-inconclusive, 2 tiene prioridad sobre 1 si cualquier control) Tj
+T*
+(conserva evidencia inconclusa, incluso un FAIL con sondas incompletas o un) Tj
+T*
+(EXCEPTED. Las excepciones no reparan falta de visibilidad. Sin inconclusos, el) Tj
+T*
+(resultado sigue siendo 1 ante FAIL \(o excepciones con la opción correspondiente\)) Tj
+T*
+(y 0 en otro caso. El reporte se emite antes de devolver 2 por modo estricto.) Tj
+T*
+(Las advertencias exclusivamente consultivas no activan este modo.) Tj
+T*
+() Tj
+T*
+(La opción se rechaza junto con --remediate, tanto en aplicación como en dry-run.) Tj
+T*
+(Perfiles y excepciones conservan la causa de falta de evidencia; las reclasificaciones) Tj
+T*
+(conocidas de perfil actualizan assessment/reason a su nuevo criterio.) Tj
+T*
+() Tj
+T*
+(Muchos backends opcionales ausentes producen inconclusos individuales aunque otro) Tj
+T*
+(backend pueda evaluarse. El modo estricto es deliberadamente conservador: no elija) Tj
+T*
+(una excepción para ocultar falta de herramientas o permisos. Selección de backends) Tj
+T*
+(requeridos por inventario queda fuera de esta entrega.) Tj
+T*
+() Tj
+T*
+(Mejora 17: permisos efectivos POSIX ACL) Tj
+T*
+() Tj
+T*
+(Se incorporan por defecto CIS-LITE-001-ACL \(/etc/passwd\) y CIS-LITE-002-ACL) Tj
+T*
+(\(/etc/shadow\). --extended añade CIS-LITE-009-ACL \(/etc/sudoers\). Los controles de) Tj
+T*
+(modo/propietario permanecen independientes: un PASS allí no significa PASS de ACL.) Tj
+T*
+() Tj
+T*
+(La consulta usa getfacl con salida numérica, sin comentarios de permisos efectivos) Tj
+T*
+(y sin seguir el enlace final. Si getfacl no existe, en Linux usa os.getxattr sobre) Tj
+T*
+(system.posix_acl_access y decodifica exclusivamente el formato POSIX ACL v2.) Tj
+T*
+(No necesita dependencias Python ni instalar herramientas en el host. Si la API o) Tj
+T*
+(el filesystem no permite consultar ACL, devuelve WARN/inconclusive. ENODATA se) Tj
+T*
+(interpreta como ausencia de ACL extendida y se evalúan las entradas base del modo.) Tj
+T*
+(No se cambia a otro backend para ocultar un error de un getfacl existente.) Tj
+T*
+() Tj
+T*
+(Se valida estructura, IDs, duplicados, máscara obligatoria para entradas nombradas,) Tj
+T*
+(permisos y correspondencia con los bits del modo. Se comprueba identidad, propietario,) Tj
+T*
+(grupo, modo y tiempos antes/después para detectar cambios observables. No es una) Tj
+T*
+(instantánea atómica frente a editores concurrentes; no se afirma tal garantía.) Tj
+T*
+() Tj
+T*
+(Criterios de acceso) Tj
+T*
+() Tj
+T*
+(Archivo  Derechos máximos por identidad) Tj
+T*
+(passwd  UID 0: lectura/escritura; demás usuarios, grupos y otros: lectura) Tj
+T*
+(shadow  UID 0: lectura/escritura; GID 0 y grupos resueltos como shadow: lectura; demás) Tj
+T*
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 21 0 R >>
+endobj
+21 0 obj
+<< /Length 3101 >>
+stream
+BT
+/F1 10 Tf
+48 794 Td
+14 TL
+(  identidades: ninguno) Tj
+T*
+(sudoers  UID 0 y GID 0: lectura; demás identidades: ninguno) Tj
+T*
+() Tj
+T*
+(La entrada propietaria se aplica primero. Las entradas de usuario nombrado que) Tj
+T*
+(repiten el UID propietario no la reemplazan. La máscara limita usuarios nombrados) Tj
+T*
+(y grupos; no limita al propietario ni a otros. Las entradas de grupos se evalúan) Tj
+T*
+(por GID, incluyendo grupos adicionales nombrados, sin confundir la máscara del) Tj
+T*
+(modo con la identidad real que recibe acceso.) Tj
+T*
+() Tj
+T*
+(Ejemplo: shadow puede tener modo 0640 y una entrada user:1234:r-- bajo mask::r--.) Tj
+T*
+(El control tradicional puede pasar; el control ACL informa FAIL por la concesión) Tj
+T*
+(adicional. Si mask::--- bloquea ese permiso, informa WARN/advisory con) Tj
+T*
+(acl_masked_grants: no hay acceso efectivo concedido por esa entrada en la observación,) Tj
+T*
+(pero queda una concesión latente que debe revisarse. No se presenta como FAIL.) Tj
+T*
+() Tj
+T*
+(observed contiene backend, entries con configured/effective/allowed en bits numéricos,) Tj
+T*
+(shadowed_by_owner, clasificación de groups, violations y masked_grants. Los IDs) Tj
+T*
+(numéricos evitan que nombres ambiguos cambien la evaluación. Los reportes reales) Tj
+T*
+(pueden revelar información interna y deben mantenerse fuera del repositorio.) Tj
+T*
+() Tj
+T*
+(Límites) Tj
+T*
+() Tj
+T*
+(Se evalúan concesiones discrecionales potenciales del archivo, no una prueba de) Tj
+T*
+(login o lectura de sus contenidos. No se enumeran todas las membresías primarias,) Tj
+T*
+(suplementarias o transitivas de NSS/LDAP, ni se certifica quién integra root/shadow.) Tj
+T*
+(La confianza en esos grupos continúa siendo el criterio explícito del proyecto;) Tj
+T*
+(una revisión completa de cuentas debe complementarlo. No se evalúan ACL NFSv4,) Tj
+T*
+(ACL predeterminadas de directorios, permisos de tránsito de padres, capacidades,) Tj
+T*
+(SELinux/AppArmor ni acceso efectivo de todos los procesos.) Tj
+T*
+() Tj
+T*
+(No hay remediación de ACL en esta entrega. Las remediaciones tradicionales siguen) Tj
+T*
+(exigiendo --yes; recuerde que chmod puede afectar la máscara POSIX ACL. Después de) Tj
+T*
+(una corrección explícita se debe volver a revisar el control ACL independiente.) Tj
+T*
+() Tj
+T*
+(Pruebas y evidencias) Tj
+T*
+() Tj
+T*
+(python3 -m unittest discover -s tests -v) Tj
+T*
+(python3 tools/build_pdf.py docs/MANUAL.md docs/MANUAL.pdf) Tj
+T*
+(python3 tools/build_distribution.py) Tj
+T*
+(python3 tools/build_distribution.py --verify reports/distribution) Tj
+T*
+(python3 reports/distribution/linux-security-auditor.pyz --version) Tj
+T*
+() Tj
+T*
+(Las pruebas específicas están en tests/test_diagnostics.py y tests/test_acl_checks.py:) Tj
+T*
+(clasificación de errores, compatibilidad y prioridad de salidas, consultas parciales,) Tj
+T*
+(perfiles, excepciones, transporte SSH, serialización/Markdown, parsing ACL textual) Tj
+T*
+(y binario, máscara, propietario, grupos confiables/desconocidos, sudoers, carreras,) Tj
+T*
+(fallos de consulta y ACL reales exclusivamente sobre archivos temporales.) Tj
+T*
+() Tj
+T*
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 23 0 R >>
+endobj
+23 0 obj
+<< /Length 1885 >>
+stream
+BT
+/F1 10 Tf
+48 794 Td
+14 TL
+(El fixture real crea ACL con xattr en un archivo sintético: comprueba concesión) Tj
+T*
+(efectiva y concesión bloqueada por máscara; cuando getfacl está disponible compara) Tj
+T*
+(ambos backends. Se omite explícitamente si falta soporte/permisos o no hay un UID) Tj
+T*
+(adicional mapeado en el namespace. Un formato inválido no se oculta como omisión.) Tj
+T*
+() Tj
+T*
+(Resultado de esta entrega: 172 pruebas remotas aprobadas sin omisiones con) Tj
+T*
+(Python 3.10.12 en el laboratorio. Localmente, 170 aprobadas y dos integraciones) Tj
+T*
+(SSH omitidas por falta de sshd; el fixture ACL real sí pasó fuera del namespace) Tj
+T*
+(restringido. Fuentes y zipapp produjeron el mismo resumen y salida estricta 2) Tj
+T*
+(por evidencia incompleta. Metadatos de los archivos sensibles comprobados intactos.) Tj
+T*
+(También se corrige el generador PDF para conservar guiones bajos de identificadores) Tj
+T*
+(y comandos, y eliminar cercas de código y separadores Markdown de tablas.) Tj
+T*
+() Tj
+T*
+(La validación de laboratorio transfiere la copia completa a un directorio temporal,) Tj
+T*
+(ejecuta suite, PDF, construcción/verificación y auditorías de fuentes y zipapp.) Tj
+T*
+(Comprueba metadatos de archivos sensibles antes/después; no remedia el host ni) Tj
+T*
+(instala paquetes. Evidencia operacional y reportes permanecen en reports/, ignorado) Tj
+T*
+(por Git. Las pruebas de ACL no leen hashes de contraseñas ni contenidos de sudoers.) Tj
+T*
+() Tj
+T*
+(Referencias técnicas) Tj
+T*
+() Tj
+T*
+(• Linux ACL: entradas, máscara y algoritmo de acceso.) Tj
+T*
+(• getfacl: opciones, identificadores numéricos y límites.) Tj
+T*
+(• Formato xattr Linux: include/uapi/linux/posix_acl_xattr.h y posix_acl.h del kernel.) Tj
+T*
+() Tj
+T*
+(Los PASS se limitan al criterio declarado. Esta herramienta no certifica conformidad) Tj
+T*
+(CIS ni seguridad completa del host.) Tj
+T*
 ET
 endstream
 endobj
 xref
-0 16
+0 24
 0000000000 65535 f 
 0000000015 00000 n 
 0000000064 00000 n 
-0000000154 00000 n 
-0000000251 00000 n 
-0000000377 00000 n 
-0000003052 00000 n 
-0000003178 00000 n 
-0000006043 00000 n 
-0000006169 00000 n 
-0000009275 00000 n 
-0000009403 00000 n 
-0000012845 00000 n 
-0000012973 00000 n 
-0000015624 00000 n 
-0000015752 00000 n 
+0000000183 00000 n 
+0000000280 00000 n 
+0000000406 00000 n 
+0000003171 00000 n 
+0000003297 00000 n 
+0000006281 00000 n 
+0000006407 00000 n 
+0000009855 00000 n 
+0000009983 00000 n 
+0000013511 00000 n 
+0000013639 00000 n 
+0000016443 00000 n 
+0000016571 00000 n 
+0000019249 00000 n 
+0000019377 00000 n 
+0000022448 00000 n 
+0000022576 00000 n 
+0000025847 00000 n 
+0000025975 00000 n 
+0000029129 00000 n 
+0000029257 00000 n 
 trailer
-<< /Size 16 /Root 1 0 R >>
+<< /Size 24 /Root 1 0 R >>
 startxref
-17891
+31195
 %%EOF

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import zipfile
 
-MODULES = ('security_auditor.py', 'host_checks.py', 'remediation_plan.py', 'remediation_transaction.py', 'audit_policy.py', 'extended_controls.py', 'report_analysis.py', 'auditor_version.py')
+MODULES = ('security_auditor.py', 'host_checks.py', 'remediation_plan.py', 'remediation_transaction.py', 'audit_policy.py', 'extended_controls.py', 'report_analysis.py', 'auditor_version.py', 'audit_diagnostics.py', 'acl_checks.py')
 ARTIFACT = 'linux-security-auditor.pyz'
 
 

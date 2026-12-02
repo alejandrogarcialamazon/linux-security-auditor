@@ -3,6 +3,7 @@ import copy
 from datetime import datetime, timezone
 import json
 import re
+from audit_diagnostics import defaults
 
 PROFILES = {
     'servidor': 'Criterios habituales; contraseña SSH consultiva y root directo prohibido.',
@@ -56,19 +57,20 @@ def evaluate(report, profile='servidor', entries=None, now=None):
     if now.tzinfo is None:raise ValueError('La hora de evaluación requiere zona horaria.')
     data = copy.deepcopy(report)
     for item in data['findings']:
+        item['assessment'], item['reason'] = defaults(item['status'], item.get('assessment', ''), item.get('reason', ''))
         item['baseline_status'] = item['status']
         item['profile'] = profile
         item['exception'] = {}
         observed = item.get('observed', {})
         family = '-'.join(item['id'].split('-')[:3])
         if profile == 'laboratorio' and family == 'CIS-LITE-003' and item['status'] == 'FAIL' and observed.get('permitrootlogin') in {'without-password', 'prohibit-password'}:
-            item.update(status='WARN', remediable=False,
+            item.update(status='WARN', remediable=False, assessment='advisory', reason='policy_review',
                         expected='Preferir root no; el acceso root por llave requiere revisión del laboratorio.',
                         recommendation='Documente la necesidad de root por llave o configure PermitRootLogin no tras comprobar acceso alternativo.')
         if profile == 'expuesto' and family == 'CIS-LITE-004' and observed.get('passwordauthentication') == 'yes':
-            item.update(status='FAIL', severity='high', expected='PasswordAuthentication no para el perfil expuesto.')
+            item.update(status='FAIL', severity='high', assessment='conclusive', reason='criterion_failed', expected='PasswordAuthentication no para el perfil expuesto.')
         if profile == 'expuesto' and family == 'CIS-LITE-007' and item['status'] == 'INFO':
-            item.update(status='WARN', recommendation='Verifique los factores independientes y la implementación de autenticación; una secuencia no certifica MFA.')
+            item.update(status='WARN', assessment='advisory', reason='policy_review', recommendation='Verifique los factores independientes y la implementación de autenticación; una secuencia no certifica MFA.')
         item['policy_status'] = item['status']
     by_id = {item['id']: item for item in data['findings']}
     records = []

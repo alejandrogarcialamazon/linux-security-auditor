@@ -1,5 +1,6 @@
 """Versioned reports, deterministic comparisons and bounded coverage claims."""
 from collections import Counter
+from audit_diagnostics import defaults, incomplete
 
 SCHEMA_VERSION = 1
 STATUSES = {'PASS', 'FAIL', 'WARN', 'INFO', 'EXCEPTED'}
@@ -36,7 +37,15 @@ def compare(previous, current):
 
 def enrich(data, elapsed):
     validate(data)
+    for item in data['findings']:
+        item['assessment'], item['reason'] = defaults(item['status'], item.get('assessment', ''), item.get('reason', ''))
     counts = Counter(item['status'] for item in data['findings'])
+    reasons = Counter()
+    for item in data['findings']:
+        item_reasons = {entry['reason'] for entry in item.get('diagnostics', [])}
+        if item['assessment'] == 'inconclusive': item_reasons.add(item['reason'])
+        reasons.update(item_reasons)
+    data['diagnostics'] = {'inconclusive_checks': sum(incomplete(item) for item in data['findings']), 'advisory_checks': sum(item['assessment'] == 'advisory' for item in data['findings']), 'by_reason': dict(sorted(reasons.items())), 'counts_include_excepted': True}
     data['schema_version'] = SCHEMA_VERSION
     data['execution'] = {'duration_seconds': round(elapsed, 6), 'mode': 'read_only_audit'}
     data['coverage'] = {'total': len(data['findings']), 'pass': counts['PASS'], 'fail': counts['FAIL'], 'review': counts['WARN'] + counts['INFO'], 'excepted': counts['EXCEPTED'], 'failed_by_severity': dict(Counter(item['severity'] for item in data['findings'] if item['status'] == 'FAIL')), 'limitation': 'WARN/INFO requieren revisión; no equivalen todos a errores de ejecución. No mide conformidad CIS ni cobertura completa del host.'}

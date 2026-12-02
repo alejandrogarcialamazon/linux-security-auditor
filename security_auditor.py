@@ -22,6 +22,8 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
+import audit_diagnostics as diagnostics
+import acl_checks
 import host_checks
 import remediation_plan
 import remediation_transaction
@@ -45,9 +47,13 @@ class Finding:
     risk: str = ""
     context: dict[str, str] = field(default_factory=dict)
     source: str = ""
-    observed: dict[str, str] = field(default_factory=dict)
+    observed: dict[str, object] = field(default_factory=dict)
+    assessment: str = ''
+    reason: str = ''
+    diagnostics: list[dict[str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        self.assessment, self.reason = diagnostics.defaults(self.status, self.assessment, self.reason)
         family = control_family(self.id)
         details = {
             "CIS-LITE-001": ("Archivo regular, UID 0 y permisos contenidos en 0644.", "Alteración de las cuentas del sistema."),
@@ -77,9 +83,10 @@ def command(args: list[str]) -> tuple[int, str, str]:
         result = subprocess.run(args, text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=12, check=False, env=environment)
         return result.returncode, result.stdout.strip(), result.stderr.strip()
     except subprocess.TimeoutExpired:
-        return 124, "", "Tiempo de espera agotado (12 segundos); comprobación inconclusa."
+        return 124, "", diagnostics.ReasonText("Tiempo de espera agotado (12 segundos); comprobación inconclusa.", "timeout")
     except OSError as exc:
-        return 127, "", f"No se pudo ejecutar el comando: {exc}"
+        reason = "tool_missing" if isinstance(exc, FileNotFoundError) else diagnostics.os_reason(exc)
+        return 127, "", diagnostics.ReasonText(f"No se pudo ejecutar el comando: {exc}", reason)
 
 
 ACCOUNT_FILES = (
@@ -108,14 +115,16 @@ def allowed_account_mode(path: Path, metadata: os.stat_result) -> int:
 def audit_file_permissions() -> list[Finding]:
     findings: list[Finding] = []
     for path, check_id, title in ACCOUNT_FILES:
+        metadata_available = False
         try:
             metadata = path.lstat()
             if not stat.S_ISREG(metadata.st_mode):
-                findings.append(Finding(check_id, title, "WARN", "high", f"{path} no es un archivo regular (o es un enlace).", "Revise el tipo de archivo manualmente."))
+                findings.append(Finding(check_id, title, "WARN", "high", f"{path} no es un archivo regular (o es un enlace).", "Revise el tipo de archivo manualmente.", reason="unsafe_file_type"))
                 continue
+            metadata_available = True
             allowed = allowed_account_mode(path, metadata)
         except OSError as exc:
-            findings.append(Finding(check_id, title, "WARN", "medium", f"No se pudieron evaluar metadatos/grupo de {path}: {exc}", "Revise existencia, acceso a metadatos y resolución del grupo; vuelva a auditar."))
+            findings.append(Finding(check_id, title, "WARN", "medium", f"No se pudieron evaluar metadatos/grupo de {path}: {exc}", "Revise existencia, acceso a metadatos y resolución del grupo; vuelva a auditar.", reason="lookup_failed" if metadata_available else diagnostics.os_reason(exc)))
             continue
         mode = stat.S_IMODE(metadata.st_mode)
         status = "FAIL" if metadata.st_uid != 0 or mode & ~allowed else "PASS"
@@ -182,18 +191,18 @@ def ssh_effective_settings(context: dict[str, str] | None = None, config: Path |
     try:
         available = bool(sshd) and config.exists()
     except OSError as exc:
-        return {}, f"No se pudo comprobar el archivo de configuración SSH: {exc}"
+        return {}, diagnostics.ReasonText(f"No se pudo comprobar el archivo de configuración SSH: {exc}", diagnostics.os_reason(exc))
     if not available:
-        return {}, "sshd o /etc/ssh/sshd_config no está disponible"
+        return {}, diagnostics.ReasonText("sshd o /etc/ssh/sshd_config no está disponible", "tool_missing" if not sshd else "file_missing")
     args = [sshd, "-T", "-f", str(config)]
     if context is not None:
         try:
             args.extend(["-C", ssh_context_spec(context)])
         except ValueError as exc:
-            return {}, f"Contexto SSH inválido: {exc}"
+            return {}, diagnostics.ReasonText(f"Contexto SSH inválido: {exc}", "unexpected_output")
     code, stdout, stderr = command(args)
     if code != 0:
-        return {}, f"sshd -T falló (código {code}): {stderr or stdout or 'sin detalles'}"
+        return {}, diagnostics.ReasonText(f"sshd -T falló (código {code}): {stderr or stdout or 'sin detalles'}", diagnostics.command_reason(code, stdout, stderr))
     settings: dict[str, str] = {}
     for line in stdout.splitlines():
         parts = line.split(None, 1)
@@ -202,9 +211,9 @@ def ssh_effective_settings(context: dict[str, str] | None = None, config: Path |
         key, value = parts[0], parts[1] if len(parts) == 2 else ""
         if key in SSH_KEYS:
             if key in settings:
-                return {}, f"sshd -T devolvió un parámetro duplicado: {key}"
+                return {}, diagnostics.ReasonText(f"sshd -T devolvió un parámetro duplicado: {key}", "unexpected_output")
             settings[key] = value.strip().lower()
-    return (settings, "") if settings else ({}, "sshd -T no devolvió parámetros reconocidos.")
+    return (settings, "") if settings else ({}, diagnostics.ReasonText("sshd -T no devolvió parámetros reconocidos.", "unexpected_output"))
 
 
 def ssh_authentication_finding(settings: dict[str, str]) -> Finding:
@@ -213,7 +222,7 @@ def ssh_authentication_finding(settings: dict[str, str]) -> Finding:
     evidence = "; ".join(f"{key}={settings.get(key, 'unknown')}" for key in (*keys, "authenticationmethods"))
     action = "Revise las rutas de autenticación y verifique los factores reales; no desactive métodos sin probar acceso alternativo."
     if any(settings.get(key) not in {"yes", "no"} for key in keys):
-        return Finding("CIS-LITE-007", "SSH: interacción y requisitos de autenticación", "WARN", "medium", evidence + "; datos incompletos", action)
+        return Finding("CIS-LITE-007", "SSH: interacción y requisitos de autenticación", "WARN", "medium", evidence + "; datos incompletos", action, reason="unexpected_output")
     if methods == "any":
         status = "PASS" if settings["passwordauthentication"] == settings["kbdinteractiveauthentication"] == "no" and settings["pubkeyauthentication"] == "yes" else "WARN"
         evidence += "; sin secuencia obligatoria de métodos; MFA no verificada"
@@ -225,7 +234,7 @@ def ssh_authentication_finding(settings: dict[str, str]) -> Finding:
             for chain in alternatives for method in chain
         )
         if not valid:
-            return Finding("CIS-LITE-007", "SSH: interacción y requisitos de autenticación", "WARN", "medium", evidence + "; secuencia desconocida", action)
+            return Finding("CIS-LITE-007", "SSH: interacción y requisitos de autenticación", "WARN", "medium", evidence + "; secuencia desconocida", action, reason="unexpected_output")
         bases = [[method.split(":", 1)[0] for method in chain] for chain in alternatives]
         options = {"publickey": "pubkeyauthentication", "password": "passwordauthentication", "keyboard-interactive": "kbdinteractiveauthentication"}
         disabled = any(settings[options[method]] == "no" for chain in bases for method in chain if method in options)
@@ -235,13 +244,13 @@ def ssh_authentication_finding(settings: dict[str, str]) -> Finding:
         status = "WARN" if disabled else ("PASS" if only_key else ("INFO" if multiple else ("WARN" if interactive else "INFO")))
         evidence += "; " + ("hay secuencias con métodos deshabilitados" if disabled else ("todas las alternativas exigen llave y una secuencia adicional" if multiple else "alternativas explícitas de autenticación"))
         evidence += "; la configuración no demuestra independencia de factores ni MFA real"
-    return Finding("CIS-LITE-007", "SSH: interacción y requisitos de autenticación", status, "medium", evidence, action)
+    return Finding("CIS-LITE-007", "SSH: interacción y requisitos de autenticación", status, "medium", evidence, action, assessment="advisory" if status in {"WARN", "INFO"} else "conclusive")
 
 
 def audit_ssh_context(context: dict[str, str] | None = None, config: Path | None = None) -> list[Finding]:
     settings, error = ssh_effective_settings() if context is None and config is None else ssh_effective_settings(context, config)
     if error:
-        return [Finding(check_id, title, "WARN", "medium", error, "Revise disponibilidad, permisos y configuración de sshd; vuelva a auditar.") for check_id, title in (
+        return [Finding(check_id, title, "WARN", "medium", error, "Revise disponibilidad, permisos y configuración de sshd; vuelva a auditar.", reason=getattr(error, "reason", "visibility_incomplete")) for check_id, title in (
             ("CIS-LITE-003", "SSH: acceso directo de root"),
             ("CIS-LITE-004", "SSH: autenticación por contraseña"),
             ("CIS-LITE-007", "SSH: interacción y requisitos de autenticación"),
@@ -262,6 +271,7 @@ def audit_ssh_context(context: dict[str, str] | None = None, config: Path | None
         ("PASS" if root_login == "no" else "FAIL") if root_known else "WARN", "high",
         f"permitrootlogin={root_login}; {root_meanings.get(root_login, 'valor no reconocido')}",
         "Defina PermitRootLogin no." if root_known else "No se obtuvo un valor válido; revise sshd -T antes de corregir.",
+        reason="unexpected_output" if not root_known else "",
         remediable=root_known and root_login != "no" and context is None and config is None and ssh_remediation_capability()[0],
     ))
     password_auth = settings.get("passwordauthentication", "unknown")
@@ -272,6 +282,8 @@ def audit_ssh_context(context: dict[str, str] | None = None, config: Path | None
         "PASS" if password_auth == "no" else "WARN", "medium",
         f"passwordauthentication={password_auth}",
         "No se obtuvo un valor válido; revise sshd -T antes de corregir." if password_auth not in {"yes", "no"} else "Tras verificar acceso por llave para una cuenta administrativa, defina PasswordAuthentication no.",
+        assessment="advisory" if password_auth == "yes" else "",
+        reason="unexpected_output" if password_auth not in {"yes", "no"} else "",
     ))
     findings.append(ssh_authentication_finding(settings))
     for finding in findings:
@@ -306,13 +318,13 @@ def audit_ssh(contexts: list[dict[str, str]] | None = None, config: Path | None 
 
 def service_is_active(name: str) -> tuple[bool | None, str]:
     if not shutil.which("systemctl"):
-        return None, "systemctl no está disponible"
+        return None, diagnostics.ReasonText("systemctl no está disponible", "tool_missing")
     code, stdout, stderr = command(["systemctl", "is-active", name])
     if code == 0 and stdout == "active":
         return True, stdout
     if code == 3 and stdout in {"inactive", "failed"}:
         return False, stdout
-    return None, f"Estado no concluyente (código {code}): {stderr or stdout or 'sin salida'}"
+    return None, diagnostics.ReasonText(f"Estado no concluyente (código {code}): {stderr or stdout or 'sin salida'}", diagnostics.command_reason(code, stdout, stderr))
 
 
 def audit_services_legacy() -> list[Finding]:
@@ -328,7 +340,7 @@ def audit_services_legacy() -> list[Finding]:
         check_id = f"CIS-LITE-005-{unit.split('.')[0].upper()}"
         active, evidence = service_is_active(unit)
         if active is None:
-            findings.append(Finding(check_id, f"Servicio {unit}", "WARN", "medium", evidence, "No se pudo comprobar el estado; revise systemd, permisos y nombre de unidad."))
+            findings.append(Finding(check_id, f"Servicio {unit}", "WARN", "medium", evidence, "No se pudo comprobar el estado; revise systemd, permisos y nombre de unidad.", reason=getattr(evidence, "reason", "visibility_incomplete")))
         elif active:
             findings.append(Finding(check_id, f"Servicio {unit}", "FAIL", "medium", reason, f"Deshabilite el servicio si no existe una necesidad documentada: systemctl disable --now {unit}"))
         else:
@@ -350,6 +362,7 @@ def audit_firewall_primary() -> list[Finding]:
             status, "high", f"código={code}; {stdout or stderr or 'Sin salida'}",
             "No se pudo interpretar o ejecutar ufw status; revise el diagnóstico antes de cambiar reglas." if status == "WARN" else "Defina reglas explícitas de acceso administrativo y active UFW.",
             expected="Consulta UFW correcta y un único Status: active.",
+            reason=diagnostics.command_reason(code, stdout, stderr) if status == "WARN" else "",
         ))
         return findings
 
@@ -367,10 +380,12 @@ def audit_firewall_primary() -> list[Finding]:
             f"código={code}; " + ("; ".join(" ".join(policy) for policy in policies) if code == 0 and policies else (stderr or stdout or "No se pudieron leer políticas")),
             "Revise reglas persistentes y use una política INPUT restrictiva sin bloquear su acceso actual.",
             expected="Consulta iptables correcta y una única política INPUT DROP; no evalúa todas las reglas.",
+            assessment="advisory" if code == 0 and len(policies) == 1 and policies[0] == ["-P", "INPUT", "ACCEPT"] else "",
+            reason="policy_review" if code == 0 and policies == [["-P", "INPUT", "ACCEPT"]] else (diagnostics.command_reason(code, stdout, stderr) if code != 0 or not drop_default else ""),
         ))
         return findings
 
-    return [Finding("CIS-LITE-006", "Firewall", "WARN", "high", "No se encontró UFW ni iptables.", "Instale y configure un firewall compatible con su distribución.")]
+    return [Finding("CIS-LITE-006", "Firewall", "WARN", "high", "No se encontró UFW ni iptables.", "Instale y configure un firewall compatible con su distribución.", reason="tool_missing")]
 
 
 def audit_services() -> list[Finding]:
@@ -382,6 +397,7 @@ def audit_firewall() -> list[Finding]:
     for item in primary:
         if 'UFW' in item.title and item.status == 'FAIL':
             item.status = 'WARN'
+            item.assessment, item.reason = 'advisory', 'backend_inactive'
             item.evidence += '; gestor UFW inactivo, no demuestra ausencia de otros filtros'
             item.recommendation = 'Revise los demás backends antes de elegir gestor; no active UFW automáticamente sobre reglas existentes.'
             item.expected = 'Identificar el estado de UFW sin inferir por sí solo la protección global del host.'
@@ -391,6 +407,7 @@ def audit_firewall() -> list[Finding]:
 def audit(ssh_contexts: list[dict[str, str]] | None = None, ssh_config: Path | None = None) -> list[Finding]:
     findings: list[Finding] = []
     findings.extend(audit_file_permissions())
+    findings.extend(acl_checks.audit(ACCOUNT_FILES, command, shutil.which, Finding))
     findings.extend(audit_ssh(ssh_contexts, ssh_config) if ssh_contexts or ssh_config is not None else audit_ssh())
     findings.extend(audit_services())
     findings.extend(audit_firewall())
@@ -493,17 +510,24 @@ def markdown_report(data: dict) -> str:
         "- Severidad: impacto potencial si el criterio se incumple; un PASS no requiere corrección.",
         "- SSH: configuración en disco; los resultados globales no cubren todos los Match ni prueban acceso real o MFA.",
         "",
-        "| ID | Estado | Severidad | Control | Evidencia | Criterio esperado | Riesgo del incumplimiento | Acción propuesta |",
-        "|---|---|---|---|---|---|---|---|",
+        "| ID | Estado | Severidad | Control | Evaluación / causa | Evidencia | Criterio esperado | Riesgo del incumplimiento | Acción propuesta |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for item in data["findings"]:
         clean = lambda value: str(value).replace("|", "\\|").replace("\n", " ")
         values = dict(item)
         if item['status'] == 'EXCEPTED':
             values['status'] = f"EXCEPTED (criterio: {item['policy_status']}; base: {item['baseline_status']})"
+        values["diagnosis"] = f"{item.get('assessment', 'no registrada')} / {item.get('reason', 'no registrada')}"
         values.setdefault("expected", "No registrado en este reporte anterior.")
         values.setdefault("risk", "No registrado en este reporte anterior.")
-        rows.append("| {id} | {status} | {severity} | {title} | {evidence} | {expected} | {risk} | {recommendation} |".format(**{key: clean(value) for key, value in values.items()}))
+        rows.append("| {id} | {status} | {severity} | {title} | {diagnosis} | {evidence} | {expected} | {risk} | {recommendation} |".format(**{key: clean(value) for key, value in values.items()}))
+    if 'diagnostics' in data:
+        rows.extend(['', 'Comprobaciones con evidencia inconclusa: ' + str(data['diagnostics']['inconclusive_checks']), 'Causas: ' + json.dumps(data['diagnostics']['by_reason'], ensure_ascii=False)])
+        for item in data['findings']:
+            if item.get('diagnostics'):
+                clean_diag = json.dumps(item['diagnostics'], ensure_ascii=False).replace('|', '\\|').replace('<', '&lt;').replace('>', '&gt;')
+                rows.append(f"- {item['id']}: {clean_diag}")
     if 'coverage' in data:
         coverage = data['coverage']
         rows.extend(['', f"Revisión pendiente: {coverage['review']}; exceptuados: {coverage['excepted']}; duración: {data['execution']['duration_seconds']} s.", coverage['limitation']])
@@ -529,6 +553,7 @@ def write_report(data: dict, output: Path, report_format: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fail-on-inconclusive', action='store_true', help='Devuelve 2 si queda evidencia inconclusa, incluso exceptuada')
     parser.add_argument("--version", action="version", version="linux-security-auditor " + VERSION)
     parser.add_argument("--format", choices=("json", "markdown"), default="json", help="Formato del reporte")
     parser.add_argument("--output", type=Path, help="Ruta de salida (por defecto: stdout)")
@@ -546,8 +571,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.remediate and (args.profile != 'servidor' or args.exceptions or args.fail_on_exceptions):
         parser.error('Perfiles/excepciones son sólo de auditoría; no alteran una aplicación o plan explícitos.')
-    if args.remediate and (args.extended or args.compare):
-        parser.error('--extended y --compare son sólo de auditoría.')
+    if args.remediate and (args.extended or args.compare or args.fail_on_inconclusive):
+        parser.error('--extended, --compare y --fail-on-inconclusive son sólo de auditoría.')
     if args.fail_on_exceptions and args.exceptions is None:
         parser.error('--fail-on-exceptions requiere --exceptions.')
     try:
@@ -591,6 +616,7 @@ def main() -> int:
     data = report_data(audit(args.ssh_context, args.ssh_config) if args.ssh_context or args.ssh_config is not None else audit())
     if args.extended:
         extra = extended_controls.audit(command, Finding)
+        extra.extend(acl_checks.audit([(Path('/etc/sudoers'), 'CIS-LITE-009', 'sudoers principal')], command, shutil.which, Finding))
         data['findings'].extend(asdict(item) for item in extra)
         data['scope']['checks'] = len(data['findings'])
         data['scope']['control_families'] = len({control_family(item['id']) for item in data['findings']})
@@ -614,6 +640,8 @@ def main() -> int:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
         print(markdown_report(data))
+    if args.fail_on_inconclusive and data['diagnostics']['inconclusive_checks']:
+        return 2
     return 1 if data["summary"]["FAIL"] or (args.fail_on_exceptions and data['summary'].get('EXCEPTED', 0)) else 0
 
 

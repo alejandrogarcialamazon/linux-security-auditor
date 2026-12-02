@@ -8,6 +8,9 @@ Herramienta Python sin dependencias externas para revisar controles básicos de 
 |---|---|---|
 | Cuentas | CIS-LITE-001 | `/etc/passwd`: propietario root y permisos como máximo `0644` |
 | Cuentas | CIS-LITE-002 | `/etc/shadow`: propietario root, máximo `0640` y lectura de grupo restringida |
+| ACL | CIS-LITE-001-ACL / 002-ACL | Permisos POSIX ACL de passwd y shadow |
+| Ampliados | CIS-LITE-008 / 009 / 010 | Cuentas UID 0, sudoers y sincronización con `--extended` |
+| ACL ampliada | CIS-LITE-009-ACL | Permisos ACL de sudoers con `--extended` |
 | SSH | CIS-LITE-003 | `PermitRootLogin no` en la configuración efectiva |
 | SSH | CIS-LITE-004 | `PasswordAuthentication no` como recomendación |
 | SSH | CIS-LITE-007 | Interacción, métodos requeridos y límites de la interpretación de MFA |
@@ -36,7 +39,7 @@ python3 security_auditor.py --format markdown --output reports/auditoria.md
 python3 security_auditor.py --format json --output reports/auditoria.json
 ```
 
-El código de salida es `0` si no hay hallazgos `FAIL`, `1` si los hay y `2` ante un error de remediación. Un `0` con `WARN` no significa auditoría completa: revise el resumen.
+El código de salida es `0` sin `FAIL`, `1` con `FAIL` y `2` ante errores operativos. `--fail-on-exceptions` añade salida `1` por excepciones vigentes; `--fail-on-inconclusive` devuelve `2` con prioridad cuando falta evidencia, incluso exceptuada. Un `0` con `WARN` no significa auditoría completa: revise `assessment`, `reason` y el resumen.
 
 ### Remediación explícita
 
@@ -64,7 +67,7 @@ sudo python3 security_auditor.py --remediate ssh-root-login --yes
 
 ## Limitaciones y seguridad
 
-- `/etc/shadow` admite lectura de grupo únicamente para GID 0 o el grupo local `shadow`. Con otro grupo se exige como máximo `0600`; se conserva el GID. No se auditan ACL ni pertenencias transitivas de grupos.
+- `/etc/shadow` admite lectura de grupo únicamente para GID 0 o el grupo local `shadow`. Con otro grupo se exige como máximo `0600`; se conserva el GID. Las ACL POSIX se evalúan por separado; no se auditan todas las pertenencias transitivas de grupos.
 - La revisión de iptables solo mira la política por defecto de `INPUT`; no puede determinar si todas las reglas son adecuadas ni si son persistentes.
 - Los servicios se marcan por su estado activo, no se deshabilitan automáticamente.
 - Consulta de forma acotada nftables, firewalld e IPv6; no analiza todas las reglas ni gestiona esos backends. No cubre SELinux/AppArmor, kernel, actualizaciones ni controles CIS completos.
@@ -149,3 +152,16 @@ Perfiles y excepciones temporales, controles de cuentas/sudoers/reloj, ejecució
 ### Distribución portable
 
 `python3 tools/build_distribution.py` genera el ejecutable `.pyz` y `SHA256SUMS` en `reports/distribution/`. Verifique con `python3 tools/build_distribution.py --verify reports/distribution`. Instalación local, uso y límites de los hashes: [mejora 15](docs/MEJORA-15-DISTRIBUCION-INTEGRIDAD.md). No requiere pip.
+
+
+### Versión 0.17.0: diagnóstico y ACL
+
+```bash
+python3 security_auditor.py --extended --fail-on-inconclusive --output reports/actual.json
+python3 tools/audit_remote.py HOST_AUTORIZADO --user USUARIO --extended --fail-on-inconclusive
+```
+
+Los estados se complementan con causas estructuradas. Los controles ACL distinguen
+concesiones efectivas y permisos bloqueados por máscara; usan getfacl o la API xattr
+de Linux sin instalar paquetes. Consulte la [documentación consolidada 16–17](docs/MEJORAS-16-17.md)
+para interpretación, códigos de salida, pruebas y límites.

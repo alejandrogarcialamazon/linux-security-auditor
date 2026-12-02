@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tarfile
 
-MODULES = ('security_auditor.py', 'host_checks.py', 'remediation_plan.py', 'remediation_transaction.py', 'audit_policy.py', 'extended_controls.py', 'report_analysis.py', 'auditor_version.py')
+MODULES = ('security_auditor.py', 'host_checks.py', 'remediation_plan.py', 'remediation_transaction.py', 'audit_policy.py', 'extended_controls.py', 'report_analysis.py', 'auditor_version.py', 'audit_diagnostics.py', 'acl_checks.py')
 REMOTE = '''import sys, tarfile, tempfile, subprocess, pathlib
 with tempfile.TemporaryDirectory(prefix="linux-auditor-") as directory:
     with tarfile.open(fileobj=sys.stdin.buffer, mode="r|*") as archive:
@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="linux-auditor-") as directory:
             if member.name not in MODULES or not member.isfile():
                 raise ValueError("Unexpected archive entry")
             pathlib.Path(directory, member.name).write_bytes(archive.extractfile(member).read())
-    result = subprocess.run([sys.executable, "security_auditor.py", "--format", FORMAT, "--profile", PROFILE] + (["--extended"] if EXTENDED else []), cwd=directory)
+    result = subprocess.run([sys.executable, "security_auditor.py", "--format", FORMAT, "--profile", PROFILE] + (["--extended"] if EXTENDED else []) + (["--fail-on-inconclusive"] if STRICT else []), cwd=directory)
     raise SystemExit(result.returncode)
 '''
 
@@ -29,6 +29,7 @@ def arguments(argv=None):
     parser.add_argument('--identity', type=Path)
     parser.add_argument('--format', choices=('json', 'markdown'), default='json')
     parser.add_argument('--profile', choices=('servidor', 'laboratorio', 'expuesto'), default='servidor')
+    parser.add_argument('--fail-on-inconclusive', action='store_true')
     parser.add_argument('--extended', action='store_true')
     args = parser.parse_args(argv)
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', args.host) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.-]*', args.user):
@@ -43,7 +44,7 @@ def main(argv=None):
     with tarfile.open(fileobj=archive, mode='w') as tar:
         for name in MODULES:
             tar.add(root / name, arcname=name, recursive=False)
-    code = f'MODULES={MODULES!r}\nFORMAT={args.format!r}\nPROFILE={args.profile!r}\nEXTENDED={args.extended!r}\n' + REMOTE
+    code = f'MODULES={MODULES!r}\nFORMAT={args.format!r}\nPROFILE={args.profile!r}\nEXTENDED={args.extended!r}\nSTRICT={args.fail_on_inconclusive!r}\n' + REMOTE
     command = ['ssh', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=8']
     if args.identity:
         command += ['-i', str(args.identity)]

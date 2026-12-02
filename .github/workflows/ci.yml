@@ -31,7 +31,7 @@ jobs:
           printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
           chmod 755 /usr/sbin/policy-rc.d
           apt-get update
-          apt-get install -y --no-install-recommends python3 openssh-server
+          apt-get install -y --no-install-recommends python3 openssh-server acl
           install -d -m 0755 /run/sshd
       - run: python3 -m unittest discover -s tests -v
       - run: python3 integration/vm_checks.py --fixtures-only
